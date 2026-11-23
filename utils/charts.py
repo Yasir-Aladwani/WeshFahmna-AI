@@ -1,7 +1,9 @@
 """Plotly chart builders with one consistent WeshFahmna AI visual system.
 
-Palette notes (validated for CVD separation against the dark chart surface):
-- Sentiment is a polarity job: blue (positive) / gray midpoint (neutral) / orange (negative).
+Palette notes (validated for CVD separation and >= 3:1 contrast against the night glass surface):
+- Sentiment is a polarity job: blue (positive) / gray midpoint (neutral) / orange (negative),
+  always paired with ▲ ● ▼ in labels. The neutral gray is a step darker than the UI's neutral text
+  so it stays clearly apart from the positive blue.
 - Before/after comparisons use violet (baseline) -> cyan (newer / adjusted).
 - Single-series magnitude uses cyan.
 """
@@ -13,19 +15,29 @@ import textwrap
 import pandas as pd
 import plotly.graph_objects as go
 
+from components.ui import plural
 from utils.data_loader import SENTIMENT_ORDER, accent_label, domain_label, format_timestamp
 
-SURFACE = "#0f1729"
-TEXT = "#e6ecf5"
-MUTED = "#93a1b8"
-GRID = "rgba(148, 163, 184, 0.14)"
-CYAN = "#0f9fbf"
-VIOLET = "#8577ee"
-ALERT = "#e0703f"
-SENTIMENT_COLORS = {"positive": "#3f8fe0", "neutral": "#6b7488", "negative": "#e0703f"}
-FONT = "Inter, 'Segoe UI', system-ui, -apple-system, sans-serif"
+SYMBOL = {"positive": "▲", "neutral": "●", "negative": "▼"}
 
-CHART_CONFIG = {"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d"]}
+
+def _sent(label: str) -> str:
+    return f"{SYMBOL.get(label, '')} {label.title()}".strip()
+
+NIGHT_2 = "#0B1222"          # gap/ring colour between marks (reads as the glass card behind them)
+TEXT = "#E8EEF7"
+MUTED = "#8E9BB3"
+GLASS_LINE = "rgba(148, 180, 220, 0.12)"
+GRID = "rgba(148, 180, 220, 0.08)"
+ZERO = "rgba(148, 180, 220, 0.28)"
+CYAN = "#38D3EF"
+VIOLET = "#A99CF5"
+ALERT = "#F0854A"
+SENTIMENT_COLORS = {"positive": "#5AA2F2", "neutral": "#767F91", "negative": "#F0854A"}
+FONT = "Alexandria, 'Segoe UI', system-ui, -apple-system, sans-serif"
+SURFACE = NIGHT_2
+
+CHART_CONFIG = {"displayModeBar": False, "displaylogo": False}
 
 
 def _style(fig: go.Figure, height: int = 340, legend: bool = False) -> go.Figure:
@@ -33,17 +45,17 @@ def _style(fig: go.Figure, height: int = 340, legend: bool = False) -> go.Figure
         height=height,
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family=FONT, color=TEXT, size=13),
+        font=dict(family=FONT, color=MUTED, size=13),
         margin=dict(l=8, r=16, t=16, b=8),
         showlegend=legend,
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0,
                     font=dict(color=MUTED, size=12), bgcolor="rgba(0,0,0,0)"),
-        hoverlabel=dict(bgcolor="#16213a", bordercolor="#2b3a57",
+        hoverlabel=dict(bgcolor=NIGHT_2, bordercolor=GLASS_LINE,
                         font=dict(family=FONT, color=TEXT, size=12), align="left"),
         bargap=0.32,
         bargroupgap=0.08,
     )
-    axis = dict(automargin=True, gridcolor=GRID, zerolinecolor="rgba(148,163,184,0.35)", linecolor=GRID,
+    axis = dict(automargin=True, gridcolor=GRID, zerolinecolor=ZERO, linecolor=GRID,
                 tickfont=dict(color=MUTED, size=12), title_font=dict(color=MUTED, size=12))
     fig.update_xaxes(**axis)
     fig.update_yaxes(**axis)
@@ -70,6 +82,11 @@ def _bar_marker(color):
     return dict(color=color, line=dict(color=SURFACE, width=2), cornerradius=4)
 
 
+def _calls(values) -> list[str]:
+    """Hover text per bar: "1 call" / "4 calls"."""
+    return [plural(int(v), "call") for v in values]
+
+
 def empty_figure(message: str, height: int = 260) -> go.Figure:
     fig = go.Figure()
     fig.add_annotation(text=html.escape(message), showarrow=False, font=dict(color=MUTED, size=14),
@@ -86,11 +103,11 @@ def call_sentiment_distribution(calls: pd.DataFrame, height: int = 260) -> go.Fi
     counts = calls["overall_sentiment"].value_counts().reindex(SENTIMENT_ORDER, fill_value=0)
     total = max(int(counts.sum()), 1)
     fig = go.Figure(go.Bar(
-        y=[s.title() for s in counts.index], x=counts.values, orientation="h",
+        y=[_sent(s) for s in counts.index], x=counts.values, orientation="h",
         marker=_bar_marker([SENTIMENT_COLORS[s] for s in counts.index]),
         text=[f"{v} ({v / total:.0%})" for v in counts.values], textposition="outside",
-        textfont=dict(color=TEXT), cliponaxis=False,
-        hovertemplate="%{y}: %{x} call(s)<extra>Call-level overall label</extra>",
+        textfont=dict(color=TEXT), cliponaxis=False, customdata=_calls(counts.values),
+        hovertemplate="%{y}: %{customdata}<extra>Call-level overall label</extra>",
     ))
     fig.update_yaxes(autorange="reversed", showgrid=False)
     fig.update_xaxes(title="Calls", dtick=1, rangemode="tozero", range=[0, max(counts.max(), 1) * 1.3])
@@ -104,8 +121,8 @@ def category_mix(calls: pd.DataFrame, column: str, height: int = 300) -> go.Figu
     fig = go.Figure(go.Bar(
         y=[label(v) for v in counts.index], x=counts.values, orientation="h",
         marker=_bar_marker(CYAN), text=counts.values, textposition="outside",
-        textfont=dict(color=TEXT), cliponaxis=False, customdata=minutes.round(1).values,
-        hovertemplate="%{y}<br>%{x} call(s) · %{customdata} recorded min<extra></extra>",
+        textfont=dict(color=TEXT), cliponaxis=False, customdata=list(zip(_calls(counts.values), minutes.round(1).values)),
+        hovertemplate="%{y}<br>%{customdata[0]} · %{customdata[1]} recorded min<extra></extra>",
     ))
     fig.update_xaxes(title="Calls", dtick=1, rangemode="tozero", range=[0, max(counts.max(), 1) * 1.2])
     fig.update_yaxes(showgrid=False)
@@ -118,8 +135,8 @@ def minutes_by_domain(calls: pd.DataFrame, height: int = 300) -> go.Figure:
     fig = go.Figure(go.Bar(
         y=[domain_label(v) for v in agg.index], x=agg["minutes"], orientation="h",
         marker=_bar_marker(CYAN), text=[f"{m:.1f}" for m in agg["minutes"]], textposition="outside",
-        textfont=dict(color=TEXT), cliponaxis=False, customdata=agg["calls"],
-        hovertemplate="%{y}<br>%{x:.1f} recorded min across %{customdata} call(s)<extra></extra>",
+        textfont=dict(color=TEXT), cliponaxis=False, customdata=_calls(agg["calls"]),
+        hovertemplate="%{y}<br>%{x:.1f} recorded min across %{customdata}<extra></extra>",
     ))
     fig.update_xaxes(title="Recorded minutes", rangemode="tozero", range=[0, max(agg["minutes"].max(), 1) * 1.2])
     fig.update_yaxes(showgrid=False)
@@ -132,9 +149,10 @@ def transition_heatmap(calls: pd.DataFrame, height: int = 300) -> go.Figure:
     matrix = matrix.reindex(index=order, columns=order, fill_value=0)
     fig = go.Figure(go.Heatmap(
         z=matrix.values, x=[c.title() for c in order], y=[r.title() for r in order],
-        colorscale=[[0, "#131d33"], [1, CYAN]], zmin=0, showscale=False, xgap=3, ygap=3,
-        text=matrix.values, texttemplate="%{text}", textfont=dict(color=TEXT, size=16),
-        hovertemplate="Opening %{y} → closing %{x}<br>%{z} call(s)<extra></extra>",
+        colorscale=[[0, NIGHT_2], [1, CYAN]], zmin=0, showscale=False, xgap=3, ygap=3,
+        text=matrix.values, texttemplate="%{text}", textfont=dict(size=16),
+        customdata=[[plural(int(v), "call") for v in row] for row in matrix.values],
+        hovertemplate="Opening %{y} → closing %{x}<br>%{customdata}<extra></extra>",
     ))
     fig.update_xaxes(title="Closing sentiment (category)", side="bottom", showgrid=False)
     fig.update_yaxes(title="Opening sentiment", autorange="reversed", showgrid=False)
@@ -148,10 +166,10 @@ def opening_vs_closing(calls: pd.DataFrame, height: int = 300) -> go.Figure:
     fig = go.Figure([
         go.Bar(name="Opening", x=x, y=opening.values, marker=_bar_marker(VIOLET),
                text=opening.values, textposition="outside", textfont=dict(color=TEXT), cliponaxis=False,
-               hovertemplate="Opening %{x}: %{y} call(s)<extra></extra>"),
+               customdata=_calls(opening.values), hovertemplate="Opening %{x}: %{customdata}<extra></extra>"),
         go.Bar(name="Closing", x=x, y=closing.values, marker=_bar_marker(CYAN),
                text=closing.values, textposition="outside", textfont=dict(color=TEXT), cliponaxis=False,
-               hovertemplate="Closing %{x}: %{y} call(s)<extra></extra>"),
+               customdata=_calls(closing.values), hovertemplate="Closing %{x}: %{customdata}<extra></extra>"),
     ])
     top = max(opening.max(), closing.max(), 1)
     fig.update_layout(barmode="group")
@@ -186,7 +204,7 @@ def turn_label_share(sent: pd.DataFrame, height: int = 260) -> go.Figure:
     counts = sent["sentiment_label"].value_counts().reindex(SENTIMENT_ORDER, fill_value=0)
     total = max(int(counts.sum()), 1)
     fig = go.Figure(go.Bar(
-        y=[s.title() for s in counts.index], x=counts.values / total * 100, orientation="h",
+        y=[_sent(s) for s in counts.index], x=counts.values / total * 100, orientation="h",
         marker=_bar_marker([SENTIMENT_COLORS[s] for s in counts.index]),
         text=[f"{v / total:.0%} · {v} turns" for v in counts.values], textposition="outside",
         textfont=dict(color=TEXT), cliponaxis=False, customdata=counts.values,
@@ -205,7 +223,7 @@ def polarity_strip(sent: pd.DataFrame, height: int = 380) -> go.Figure:
         if part.empty:
             continue
         fig.add_trace(go.Scatter(
-            x=part["sentiment_polarity"], y=part["call_id"], mode="markers", name=label.title(),
+            x=part["sentiment_polarity"], y=part["call_id"], mode="markers", name=_sent(label),
             marker=dict(color=SENTIMENT_COLORS[label], size=9, opacity=0.85, line=dict(color=SURFACE, width=1.5)),
             customdata=list(zip([format_timestamp(s) for s in part["start"]],
                                 [_wrap(t, 55, 4) for t in part["text"]],
@@ -226,7 +244,7 @@ def call_sentiment_timeline(sent_call: pd.DataFrame, height: int = 340) -> go.Fi
     fig.add_hrect(y0=-1.05, y1=0, fillcolor=SENTIMENT_COLORS["negative"], opacity=0.05, line_width=0)
     fig.add_trace(go.Scatter(
         x=df["minute_in_call"], y=df["sentiment_polarity"], mode="lines",
-        line=dict(color="rgba(147,161,184,0.55)", width=2, shape="spline", smoothing=0.4),
+        line=dict(color="rgba(142, 155, 179, 0.5)", width=2, shape="spline", smoothing=0.4),
         hoverinfo="skip", showlegend=False,
     ))
     for label in SENTIMENT_ORDER:
@@ -234,7 +252,7 @@ def call_sentiment_timeline(sent_call: pd.DataFrame, height: int = 340) -> go.Fi
         if part.empty:
             continue
         fig.add_trace(go.Scatter(
-            x=part["minute_in_call"], y=part["sentiment_polarity"], mode="markers", name=label.title(),
+            x=part["minute_in_call"], y=part["sentiment_polarity"], mode="markers", name=_sent(label),
             marker=dict(color=SENTIMENT_COLORS[label], size=11, line=dict(color=SURFACE, width=2)),
             customdata=list(zip([format_timestamp(s) for s in part["start"]],
                                 part["positive"], part["neutral"], part["negative"],
@@ -292,8 +310,8 @@ def der_by_accent(calls: pd.DataFrame, height: int = 260) -> go.Figure:
     fig = go.Figure(go.Bar(
         y=[accent_label(a) for a in agg.index], x=agg["der"], orientation="h", marker=_bar_marker(CYAN),
         text=[f"{v:.1f}%" for v in agg["der"]], textposition="outside", textfont=dict(color=TEXT),
-        cliponaxis=False, customdata=agg["n"],
-        hovertemplate="%{y}<br>Mean DER %{x:.2f}% across %{customdata} call(s)<extra></extra>",
+        cliponaxis=False, customdata=_calls(agg["n"]),
+        hovertemplate="%{y}<br>Mean DER %{x:.2f}% across %{customdata}<extra></extra>",
     ))
     fig.update_xaxes(title="Mean DER (%) — lower is better", ticksuffix="%",
                      range=[0, max(agg["der"].max(), 1) * 1.25])
@@ -334,7 +352,7 @@ def rubric_scorecard(metrics: pd.DataFrame, height: int = 300) -> go.Figure:
 
 def qwen_delta_by_call(quality: pd.DataFrame, height: int = 340) -> go.Figure:
     df = quality.sort_values("improvement")
-    colors = [CYAN if v > 0 else VIOLET if v < 0 else "#6b7488" for v in df["improvement"]]
+    colors = [CYAN if v > 0 else VIOLET if v < 0 else SENTIMENT_COLORS["neutral"] for v in df["improvement"]]
     fig = go.Figure(go.Bar(
         y=df["call_id"], x=df["improvement"], orientation="h", marker=_bar_marker(colors),
         text=[f"{v:+.2f}" for v in df["improvement"]], textposition="outside",

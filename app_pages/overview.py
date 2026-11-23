@@ -1,11 +1,12 @@
 import streamlit as st
 
 from components.ui import (
-    E, card, empty_state, hero, kpi_row, partial_coverage_caption, scope_banner, section_title, sentiment_pill,
+    E, card, empty_state, hero, kpi_row, partial_coverage_caption, plural, scope_banner, section_title,
+    sentiment_pill,
 )
 from utils import charts
 from utils.context import get_context
-from utils.data_loader import accent_label, domain_label, format_duration
+from utils.data_loader import accent_label, domain_label
 
 ctx = get_context()
 calls_f = ctx.calls_f
@@ -19,22 +20,26 @@ hero(
     "not a live call-processing engine.",
     chips=["Whisper Small.en transcripts", "Pyannote diarization", "Qwen3-4B summaries",
            "RoBERTa turn sentiment", "No audio included"],
+    accent="clear, reviewable insight.",
 )
 
 scope_banner(len(calls_f), len(ctx.calls), ctx.filters.is_active)
 
 if calls_f.empty:
     empty_state("No calls match the current filters",
-                "Widen the domain, accent, sentiment, duration, or keyword filters in the sidebar, "
+                "Widen the domain, accent, sentiment, duration, or keyword filters, "
                 "or use Reset filters.")
     st.stop()
 
 total_sec = calls_f["duration_sec"].sum()
+# Rounded to the nearest whole minute for the headline (format_duration truncates seconds).
+audio_h, audio_m = divmod(int(round(total_sec / 60)), 60)
 kpi_row([
     ("Analyzed calls", f"{len(calls_f)}", f"of {len(ctx.calls)} in the study set"),
-    ("Recorded min", f"{total_sec / 60:.1f}", format_duration(total_sec) + " of audio in total"),
+    ("Recorded audio", f"{audio_h}h {audio_m:02d}m" if audio_h else f"{audio_m}m",
+     f"{total_sec / 60:.1f} min in total"),
     ("Avg duration", f"{calls_f['duration_min'].mean():.1f} min", "Mean recorded length per call"),
-    ("Domains", f"{calls_f['domain'].nunique()}", f"{calls_f['accent'].nunique()} accent group(s)"),
+    ("Domains", f"{calls_f['domain'].nunique()}", plural(calls_f["accent"].nunique(), "accent group")),
     ("Turns scored", f"{len(ctx.sentiment_f)}",
      f"customer turns, of {len(ctx.turns_f)} transcript turns"),
 ])

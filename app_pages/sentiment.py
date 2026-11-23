@@ -1,7 +1,7 @@
 import streamlit as st
 
 from components.ui import (
-    card, empty_state, kpi_row, page_header, partial_coverage_caption, scope_banner, section_title,
+    E, card, empty_state, kpi_row, page_header, partial_coverage_caption, plural, scope_banner, section_title,
     sync_call_picker,
 )
 from utils import charts
@@ -18,7 +18,7 @@ scope_banner(len(ctx.calls_f), len(ctx.calls), ctx.filters.is_active)
 
 if ctx.calls_f.empty:
     empty_state("No calls match the current filters",
-                "Widen or reset the sidebar filters to see sentiment results.")
+                "Widen or reset the filters to see sentiment results.")
     st.stop()
 
 calls_f, sent_f = ctx.calls_f, ctx.sentiment_f
@@ -37,7 +37,7 @@ kpi_row([
 ])
 
 st.html('<div class="wf-section"><h3 class="wf-section-title">Call level · '
-        f'{len(calls_f)} call(s)</h3></div>')
+        f'{E(plural(len(calls_f), "call"))}</h3></div>')
 a, b = st.columns(2, gap="medium")
 with a, card("se_overall"):
     section_title("Overall label per call",
@@ -62,7 +62,7 @@ with card("se_change"):
                     alt="Diverging bar chart of numeric sentiment change per call")
 
 st.html('<div class="wf-section"><h3 class="wf-section-title">Turn level · '
-        f'{len(sent_f)} scored customer turn(s)</h3></div>')
+        f'{E(plural(len(sent_f), "scored customer turn"))}</h3></div>')
 if sent_f.empty:
     empty_state("No scored customer turns", "The selected calls have no scored customer turns.")
     st.stop()

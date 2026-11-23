@@ -1,7 +1,9 @@
 import pandas as pd
 import streamlit as st
 
-from components.ui import card, empty_state, kpi_row, page_header, scope_banner, section_title
+from components.ui import (
+    card, empty_state, html_table, kpi_row, page_header, plural, scope_banner, section_title,
+)
 from utils import charts
 from utils.context import get_context
 from utils.data_loader import load_provenance, load_source_table, load_summary_quality
@@ -21,7 +23,7 @@ scope_banner(len(ctx.calls_f), len(ctx.calls), ctx.filters.is_active,
              extra="Means below are computed over the calls in scope.")
 
 if ctx.calls_f.empty:
-    empty_state("No calls match the current filters", "Widen or reset the sidebar filters to see evaluation "
+    empty_state("No calls match the current filters", "Widen or reset the filters to see evaluation "
                                                       "results.")
     st.stop()
 
@@ -103,14 +105,14 @@ with tab_sum:
                         key="mq_rubric_chart", alt="Grouped bars of mean rubric scores by model")
     with card("mq_delta"):
         section_title("Where Qwen3 improved — and where it did not",
-                      f"Qwen3-4B scored higher on {wins} call(s), lower on {losses}, and tied on {ties}. "
+                      f"Qwen3-4B scored higher on {plural(wins, 'call')}, lower on {losses}, and tied on {ties}. "
                       "Cyan = Qwen3 higher, violet = Qwen2.5 higher.")
         st.plotly_chart(charts.qwen_delta_by_call(quality_f, height=max(240, 32 * len(quality_f) + 90)),
                         config=charts.CHART_CONFIG, theme=None, key="mq_delta_chart",
                         alt="Diverging bars of per-call score difference between Qwen3 and Qwen2.5")
     with st.expander("Full-study scorecard as stored in final_quality_metrics.csv"):
-        st.dataframe(load_source_table("final_quality_metrics.csv"), hide_index=True,
-                     alt="Aggregate quality metrics for all 12 calls",
-                     column_config={"metric": "Metric",
-                                    "improvement": st.column_config.NumberColumn("Improvement", format="%+.2f")})
-        st.caption("Source aggregate over all 12 calls, independent of the sidebar filters.")
+        scorecard = load_source_table("final_quality_metrics.csv").rename(
+            columns={"metric": "Metric", "improvement": "Improvement"})
+        html_table(scorecard, {"Qwen2.5-3B": ".2f", "Qwen3-4B": ".2f", "Improvement": "+.2f"},
+                   label="Aggregate quality metrics for all 12 calls")
+        st.caption("Source aggregate over all 12 calls, independent of the filters.")

@@ -2,8 +2,8 @@ import pandas as pd
 import streamlit as st
 
 from components.ui import (
-    E, card, empty_state, page_header, scope_banner, section_title, sentiment_pill, sync_call_picker,
-    text_block, transcript_html,
+    E, card, empty_state, html_table, page_header, plural, scope_banner, section_title, sentiment_pill,
+    sync_call_picker, text_block, transcript_html,
 )
 from utils import charts
 from utils.context import get_context
@@ -14,10 +14,16 @@ from utils.data_loader import (
 
 DER_CAUTION_PCT = 40.0
 
+
+def _verb(n: int, one: str, many: str) -> str:
+    """Verb agreement for the counts in the transcript caption."""
+    return one if n == 1 else many
+
+
 ctx = get_context()
 
 page_header("Call explorer", "Inspect any call end to end",
-            "Browse the calls that match the sidebar filters, then open one to read its AI summary, "
+            "Browse the calls that match the filters, then open one to read its AI summary, "
             "the timestamped reference-assisted transcript, and its customer sentiment timeline.")
 scope_banner(len(ctx.calls_f), len(ctx.calls), ctx.filters.is_active)
 
@@ -34,7 +40,7 @@ with card("ex_table"):
 
     if ctx.calls_f.empty:
         empty_state("No calls match the current filters",
-                    "Adjust or reset the sidebar filters, or turn on “Pick from all calls” below.")
+                    "Adjust or reset the filters, or turn on “Pick from all calls” below.")
     else:
         table = pd.DataFrame({
             "Call": ctx.calls_f["call_id"],
@@ -77,7 +83,7 @@ with card("ex_table"):
 
 # ---------------------------------------------------------------- call picker
 pick_all = st.toggle(f"Pick from all {len(ctx.calls)} calls (ignore filters)", key="ex_pick_all",
-                     help="Lets you open any call even when the sidebar filters hide it.")
+                     help="Lets you open any call even when the filters hide it.")
 options = ctx.calls["call_id"].tolist() if pick_all else ctx.ids
 previous = st.session_state.get("selected_call")
 if not options:
@@ -155,7 +161,7 @@ with tab_summary:
                "verbatim unless marked “verified correction”. The final outcome is the model’s reading of the "
                "transcript, not a verified resolution record.")
     if not fixes.empty:
-        with st.expander(f"Verified corrections and original Qwen3 output ({len(fixes)} field(s))",
+        with st.expander(f"Verified corrections and original Qwen3 output ({plural(len(fixes), 'field')})",
                          icon=":material/fact_check:"):
             st.caption("These fields were corrected after a manual review against the transcript. The original "
                        "model output is kept unchanged below for reproducibility, and the rubric scores on the "
@@ -202,18 +208,19 @@ with tab_transcript:
     n_fixed = int(turns["role_corrected"].sum())
     n_mixed = int(turns["mixed_speaker_segment"].sum())
     st.caption(
-        f"{len(shown)} turn(s) shown"
-        + (f" · {n_hits} contain “{query}”" if query else "")
+        f"{plural(len(shown), 'turn')} shown"
+        + (f" · {n_hits} {_verb(n_hits, 'contains', 'contain')} “{query}”" if query else "")
         + f" · speech time: agent {format_duration(speech.get('agent', 0))}, "
           f"customer {format_duration(speech.get('customer', 0))}"
-        + (f" (excludes {zero} zero-length turn(s))" if zero else "")
+        + (f" (excludes {plural(zero, 'zero-length turn')})" if zero else "")
         + ". Roles are reference-assisted (AppTek alignment, share ≥ 70%), not fully automated."
-        + (f" {n_fixed} turn(s) differ from automated diarization and are marked “role corrected”." if n_fixed
-           else "")
-        + (f" {n_mixed} segment(s) contain speech from both parties and are marked “mixed speakers”." if n_mixed
-           else "")
-        + (f" {conflicts} agent-labelled turn(s) were attributed to the customer by the sentiment alignment "
-           "and carry a role-conflict flag." if conflicts else "")
+        + (f" {plural(n_fixed, 'turn')} {_verb(n_fixed, 'differs', 'differ')} from automated diarization and "
+           f"{_verb(n_fixed, 'is', 'are')} marked “role corrected”." if n_fixed else "")
+        + (f" {plural(n_mixed, 'segment')} {_verb(n_mixed, 'contains', 'contain')} speech from both parties and "
+           f"{_verb(n_mixed, 'is', 'are')} marked “mixed speakers”." if n_mixed else "")
+        + (f" {plural(conflicts, 'agent-labelled turn')} {_verb(conflicts, 'was', 'were')} attributed to the "
+           f"customer by the sentiment alignment and {_verb(conflicts, 'carries', 'carry')} a role-conflict flag."
+           if conflicts else "")
     )
     if shown.empty:
         empty_state("No turns to show", "This call has no transcript turns for the selected speaker.")
@@ -273,9 +280,7 @@ with tab_eval:
             "Qwen2.5-3B": [r.q25_factual, r.q25_completeness, r.q25_outcome, r.q25_overall],
             "Qwen3-4B": [r.q3_factual, r.q3_completeness, r.q3_outcome, r.q3_overall],
         })
-        st.dataframe(rubric, hide_index=True, alt=f"Summary rubric scores for {call_id}",
-                     column_config={"Qwen2.5-3B": st.column_config.NumberColumn(format="%.2f"),
-                                    "Qwen3-4B": st.column_config.NumberColumn(format="%.2f")})
+        html_table(rubric, {"Qwen2.5-3B": ".2f", "Qwen3-4B": ".2f"}, label=f"Summary rubric scores for {call_id}")
     prov = load_provenance().get("sources", {})
     details = {
         "Audio reference path (file not included)": call.audio_reference_path or "n/a",

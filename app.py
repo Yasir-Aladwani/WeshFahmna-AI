@@ -7,7 +7,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from components.ui import E, inject_css
+from components.ui import footer, inject_css, topbar
 from utils.data_loader import (
     DURATION_BANDS, CallFilters, DataLoadError, accent_label, domain_label, load_calls, load_manifest,
     load_sentiment_turns, load_turns,
@@ -20,7 +20,7 @@ st.set_page_config(
     page_title="WeshFahmna AI · Call Analytics",
     page_icon=str(ASSETS / "icon.svg"),
     layout="wide",
-    initial_sidebar_state="auto",
+    initial_sidebar_state="collapsed",
 )
 inject_css()
 
@@ -34,8 +34,6 @@ except DataLoadError as exc:
     st.caption("Run `python scripts/prepare_data.py` from the project root to rebuild the app_data views.")
     st.stop()
 
-st.logo(str(ASSETS / "logo.svg"), icon_image=str(ASSETS / "icon.svg"), size="large")
-
 PAGES = {
     "": [
         st.Page(ROOT / "app_pages" / "overview.py", title="Overview", icon=":material/space_dashboard:",
@@ -48,7 +46,7 @@ PAGES = {
         st.Page(ROOT / "app_pages" / "about.py", title="About & methodology", icon=":material/info:"),
     ],
 }
-page = st.navigation(PAGES, position="sidebar")
+page = st.navigation(PAGES, position="hidden")
 
 # ---------------------------------------------------------------- global filter state
 FILTER_DEFAULTS = {
@@ -68,12 +66,11 @@ def reset_filters():
         st.session_state[key] = value
 
 
-with st.sidebar:
-    n_calls = manifest.get("counts", {}).get("calls", len(calls))
-    st.html(f'<span class="wf-side-badge">Precomputed demo · {E(str(n_calls))} calls</span>'
-            '<p class="wf-side-note">Voice Intelligence • Call Analytics. Results were computed offline; '
-            'no live inference runs in this app.</p>')
+n_calls = manifest.get("counts", {}).get("calls", len(calls))
 
+
+def render_filters() -> None:
+    """The call filters, shown in the top bar's Filters popover."""
     st.subheader("Call filters", anchor=False)
     st.caption("Apply to Overview, Call explorer, Sentiment insights, and Model quality.")
     st.text_input("Keyword", key="f_keyword", placeholder="Search issue, summary, transcript",
@@ -90,9 +87,9 @@ with st.sidebar:
              help="Recorded call length bands. No selection means all durations.")
     st.button("Reset filters", icon=":material/restart_alt:", on_click=reset_filters, width="stretch")
 
-    st.divider()
-    st.page_link(PAGES["Reference"][0], label="Provenance & limitations", icon=":material/verified:")
-    st.caption("Audio recordings are not included in this demo package.")
+
+n_active = sum(1 for key in FILTER_DEFAULTS if st.session_state.get(key))
+topbar(page.title, PAGES, render_filters, n_active)
 
 st.session_state["filters"] = CallFilters(
     domains=tuple(st.session_state["f_domains"]),
@@ -102,4 +99,9 @@ st.session_state["filters"] = CallFilters(
     keyword=st.session_state["f_keyword"] or "",
 )
 
-page.run()
+# The page body is a container created before the footer, so the footer stays last even when a page
+# calls st.stop() for an empty state.
+body = st.container(key="wf_body")
+footer(n_calls, PAGES["Reference"][0])
+with body:
+    page.run()
