@@ -26,9 +26,7 @@ WeshFahmna_Streamlit_Data_READY/
 │   ├── final_quality_metrics.csv
 │   ├── methodology.json
 │   └── provenance.json
-├── scripts/prepare_data.py                 # rebuilds app_data from original files
-├── DATA_REVIEW.md                          # audit and dashboard specification
-└── CLAUDE_CODE_IMPLEMENTATION_PROMPT.md    # paste into Claude Code
+└── scripts/prepare_data.py                 # rebuilds app_data from original files
 ```
 
 ## What is actually available
